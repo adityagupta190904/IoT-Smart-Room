@@ -1,0 +1,1286 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Home - High Fidelity CSS</title>
+    <!-- MQTT.js Library -->
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <style>
+        :root {
+            /* State Variables */
+            --lamp-brightness: 0;
+            --lamp-hue: 35;
+            /* Warm Orange */
+            --lamp-color: hsl(var(--lamp-hue), 100%, 50%);
+
+            --tube-brightness: 0;
+            --tube-hue: 200;
+            /* Cool White/Blue */
+            --tube-color: hsl(var(--tube-hue), 100%, 90%);
+
+            /* Room Palette */
+            --wall-color: #f3eace;
+            --curtain-light: #e6dec5;
+            --curtain-shadow: #cbbfa5;
+            --sofa-color: #a8a090;
+            --floor-color: #e8e0d0;
+
+            /* Lighting Calculations */
+            --room-darkness: 0.85;
+            /* Alpha of black overlay */
+        }
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #111;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        /* --- Scene Container --- */
+        .scene {
+            position: relative;
+            width: 1000px;
+            height: 700px;
+            background-color: #000;
+            overflow: hidden;
+            box-shadow: 0 0 50px #000;
+        }
+
+        /* --- Layers --- */
+        .layer-room {
+            position: absolute;
+            inset: 0;
+            background-color: var(--wall-color);
+            /* Subtle wall texture */
+            background-image:
+                repeating-linear-gradient(0deg,
+                    transparent 0px,
+                    rgba(0, 0, 0, 0.02) 1px,
+                    transparent 2px),
+                repeating-linear-gradient(90deg,
+                    transparent 0px,
+                    rgba(0, 0, 0, 0.01) 1px,
+                    transparent 3px);
+        }
+
+        /* Walls & Curtains - Enhanced 3D pleats */
+        .curtains {
+            position: absolute;
+            top: 100px;
+            bottom: 0px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80%;
+            height: 500px;
+            /* Deep 3D curtain pleats */
+            background:
+                repeating-linear-gradient(90deg,
+                    var(--curtain-shadow) 0px,
+                    var(--curtain-light) 8px,
+                    #d8d0c0 15px,
+                    var(--curtain-light) 22px,
+                    var(--curtain-shadow) 30px);
+            box-shadow:
+                inset 0 0 60px rgba(0, 0, 0, 0.25),
+                inset 0 -30px 40px rgba(0, 0, 0, 0.15);
+        }
+
+        /* Curtain top valance */
+        .curtains::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 20px;
+            background: linear-gradient(to bottom, var(--curtain-shadow), transparent);
+        }
+
+        .rod {
+            position: absolute;
+            top: 90px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 85%;
+            height: 10px;
+            background: linear-gradient(to bottom, #999, #666, #888);
+            border-radius: 5px;
+            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.4);
+            z-index: 2;
+        }
+
+        /* Rod end caps */
+        .rod::before,
+        .rod::after {
+            content: '';
+            position: absolute;
+            top: -3px;
+            width: 16px;
+            height: 16px;
+            background: radial-gradient(circle at 30% 30%, #aaa, #555);
+            border-radius: 50%;
+        }
+
+        .rod::before {
+            left: -8px;
+        }
+
+        .rod::after {
+            right: -8px;
+        }
+
+        /* Floor - Polished wood effect */
+        .floor {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 150px;
+            background: linear-gradient(to bottom,
+                    #c8baa8 0%,
+                    var(--floor-color) 20%,
+                    #d8d0c0 100%);
+            /* Wood grain texture */
+            background-image:
+                linear-gradient(to bottom, rgba(0, 0, 0, 0.08), transparent 30%, rgba(255, 255, 255, 0.05)),
+                repeating-linear-gradient(90deg,
+                    transparent 0px,
+                    rgba(139, 119, 101, 0.1) 100px,
+                    transparent 200px);
+            z-index: 1;
+            /* Subtle reflection */
+            box-shadow: inset 0 20px 40px rgba(255, 255, 255, 0.1);
+        }
+
+        /* Sofa - Realistic Modern Design */
+        .sofa-container {
+            position: absolute;
+            bottom: 30px;
+            left: 55%;
+            transform: translateX(-50%);
+            width: 520px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            z-index: 10;
+        }
+
+        /* Sofa legs */
+        .sofa-legs {
+            display: flex;
+            justify-content: space-between;
+            width: 480px;
+            height: 25px;
+        }
+
+        .sofa-leg {
+            width: 12px;
+            height: 25px;
+            background: linear-gradient(90deg, #4a4035, #2a2520, #3a3025);
+            border-radius: 2px 2px 4px 4px;
+            box-shadow: 2px 3px 5px rgba(0, 0, 0, 0.4);
+        }
+
+        /* Main sofa frame */
+        .sofa-frame {
+            width: 500px;
+            display: flex;
+            align-items: flex-end;
+        }
+
+        .sofa-body {
+            width: 400px;
+            height: 140px;
+            background: linear-gradient(160deg,
+                    #b8b0a0 0%,
+                    var(--sofa-color) 30%,
+                    #8a8275 100%);
+            border-radius: 8px 8px 4px 4px;
+            box-shadow:
+                0 8px 20px rgba(0, 0, 0, 0.35),
+                inset 0 3px 10px rgba(255, 255, 255, 0.15),
+                inset 0 -5px 15px rgba(0, 0, 0, 0.2);
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* Fabric texture on sofa */
+        .sofa-body::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background:
+                repeating-linear-gradient(0deg,
+                    transparent 0px,
+                    rgba(0, 0, 0, 0.03) 2px,
+                    transparent 4px),
+                repeating-linear-gradient(90deg,
+                    transparent 0px,
+                    rgba(255, 255, 255, 0.02) 2px,
+                    transparent 4px);
+            pointer-events: none;
+        }
+
+        /* Cushion dividers */
+        .sofa-body::after {
+            content: '';
+            position: absolute;
+            top: 15px;
+            left: 0;
+            right: 0;
+            height: 110px;
+            background:
+                linear-gradient(90deg,
+                    transparent 0%,
+                    transparent 32%,
+                    rgba(0, 0, 0, 0.08) 33%,
+                    rgba(0, 0, 0, 0.12) 34%,
+                    rgba(0, 0, 0, 0.08) 35%,
+                    transparent 36%,
+                    transparent 64%,
+                    rgba(0, 0, 0, 0.08) 65%,
+                    rgba(0, 0, 0, 0.12) 66%,
+                    rgba(0, 0, 0, 0.08) 67%,
+                    transparent 68%,
+                    transparent 100%);
+        }
+
+        /* Backrest */
+        .sofa-backrest {
+            position: absolute;
+            top: -50px;
+            left: 10px;
+            right: 10px;
+            height: 55px;
+            background: linear-gradient(to bottom,
+                    #c0b8a8 0%,
+                    var(--sofa-color) 40%,
+                    #9a9285 100%);
+            border-radius: 6px 6px 0 0;
+            box-shadow:
+                inset 0 5px 15px rgba(255, 255, 255, 0.2),
+                inset 0 -3px 10px rgba(0, 0, 0, 0.15),
+                0 -3px 10px rgba(0, 0, 0, 0.2);
+        }
+
+        /* Tufted pattern on backrest */
+        .sofa-backrest::after {
+            content: '';
+            position: absolute;
+            inset: 8px 15px;
+            background:
+                radial-gradient(circle at 12% 50%, rgba(0, 0, 0, 0.15) 3px, transparent 4px),
+                radial-gradient(circle at 37% 50%, rgba(0, 0, 0, 0.15) 3px, transparent 4px),
+                radial-gradient(circle at 62% 50%, rgba(0, 0, 0, 0.15) 3px, transparent 4px),
+                radial-gradient(circle at 87% 50%, rgba(0, 0, 0, 0.15) 3px, transparent 4px);
+        }
+
+        /* Armrests - curved modern style */
+        .armrest {
+            width: 50px;
+            height: 100px;
+            background: linear-gradient(160deg, #b0a898, #908878);
+            border-radius: 20px 20px 6px 6px;
+            box-shadow:
+                3px 5px 15px rgba(0, 0, 0, 0.3),
+                inset 2px 3px 8px rgba(255, 255, 255, 0.15),
+                inset -2px -3px 8px rgba(0, 0, 0, 0.15);
+            position: relative;
+        }
+
+        /* Armrest fabric texture */
+        .armrest::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: repeating-linear-gradient(45deg,
+                    transparent 0px,
+                    rgba(0, 0, 0, 0.02) 1px,
+                    transparent 2px);
+            border-radius: inherit;
+        }
+
+        .armrest-left {
+            margin-right: -8px;
+            z-index: 11;
+            transform: perspective(100px) rotateY(5deg);
+        }
+
+        .armrest-right {
+            margin-left: -8px;
+            z-index: 11;
+            transform: perspective(100px) rotateY(-5deg);
+        }
+
+        /* Light hitting sofa effect */
+        .sofa-light-overlay {
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(ellipse at 20% 30%, var(--lamp-color) 0%, transparent 60%);
+            opacity: 0;
+            mix-blend-mode: overlay;
+            pointer-events: none;
+            transition: opacity 0.3s;
+            border-radius: inherit;
+        }
+
+        /* Tubelight - Enhanced */
+        .tubelight-container {
+            position: absolute;
+            top: 50px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 320px;
+            height: 20px;
+            z-index: 5;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .tubelight-fixture {
+            width: 100%;
+            height: 12px;
+            background: #ccc;
+            border-radius: 2px;
+            position: absolute;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+        }
+
+        .tubelight {
+            width: 90%;
+            height: 8px;
+            background-color: #eee;
+            border-radius: 4px;
+            position: relative;
+            transition: all 0.2s;
+            z-index: 2;
+        }
+
+        .tubelight.on {
+            background-color: #fff;
+            box-shadow:
+                0 0 10px #fff,
+                0 0 20px var(--tube-color),
+                0 0 60px var(--tube-color),
+                0 0 100px var(--tube-color);
+        }
+
+        /* Floor Lamp - Tripod Design */
+        .lamp-container {
+            position: absolute;
+            bottom: 0;
+            left: 18%;
+            width: 120px;
+            height: 450px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-end;
+            z-index: 20;
+        }
+
+        /* Tripod legs container */
+        .lamp-tripod {
+            position: relative;
+            width: 100px;
+            height: 120px;
+            /* Short base section only */
+        }
+
+        /* Individual tripod legs - V shape at bottom */
+        .tripod-leg {
+            position: absolute;
+            top: 0;
+            width: 6px;
+            height: 120px;
+            background: linear-gradient(90deg, #5a5045 0%, #3a3025 50%, #2a2520 100%);
+            border-radius: 3px;
+            transform-origin: top center;
+            box-shadow: 2px 2px 6px rgba(0, 0, 0, 0.4);
+        }
+
+        .tripod-leg::after {
+            content: '';
+            position: absolute;
+            bottom: -4px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 12px;
+            height: 8px;
+            background: #2a2520;
+            border-radius: 0 0 4px 4px;
+        }
+
+        .tripod-leg-left {
+            left: 25px;
+            transform: rotate(-20deg);
+        }
+
+        .tripod-leg-center {
+            display: none;
+            /* Hidden - only 2 legs visible from front */
+        }
+
+        .tripod-leg-right {
+            right: 25px;
+            transform: rotate(20deg);
+        }
+
+        /* Tripod hub/joint - at top of tripod legs */
+        .tripod-hub {
+            position: absolute;
+            top: -10px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 16px;
+            height: 18px;
+            background: linear-gradient(to bottom, #4a4035, #2a2520);
+            border-radius: 4px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+            z-index: 6;
+        }
+
+        /* Main vertical pole - connects shade to tripod hub */
+        .lamp-pole {
+            width: 6px;
+            height: 280px;
+            background: linear-gradient(90deg, #5a5045 0%, #3a3025 50%, #2a2520 100%);
+            border-radius: 3px;
+            box-shadow: 2px 0 4px rgba(0, 0, 0, 0.3);
+            z-index: 5;
+        }
+
+        /* Modern drum/cylinder lampshade */
+        .lamp-shade {
+            position: absolute;
+            top: 0;
+            width: 80px;
+            height: 60px;
+            background: linear-gradient(135deg, #e8e0d0 0%, #c8c0b0 50%, #a8a090 100%);
+            border-radius: 8px 8px 12px 12px;
+            z-index: 2;
+            box-shadow:
+                inset 0 -5px 15px rgba(0, 0, 0, 0.15),
+                inset 0 5px 10px rgba(255, 255, 255, 0.2),
+                0 5px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        /* Fabric texture hint */
+        .lamp-shade::before {
+            content: '';
+            position: absolute;
+            inset: 2px;
+            background: repeating-linear-gradient(90deg,
+                    transparent 0px,
+                    rgba(255, 255, 255, 0.03) 1px,
+                    transparent 2px);
+            border-radius: 6px 6px 10px 10px;
+        }
+
+        /* Inner bulb glow when on */
+        .lamp-shade::after {
+            content: '';
+            position: absolute;
+            top: 15%;
+            left: 20%;
+            width: 60%;
+            height: 70%;
+            background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.9), transparent 70%);
+            opacity: 0;
+            transition: opacity 0.3s;
+            border-radius: 50%;
+        }
+
+        .lamp-shade.on {
+            background: linear-gradient(135deg,
+                    hsl(var(--lamp-hue), 80%, 70%) 0%,
+                    hsl(var(--lamp-hue), 90%, 55%) 50%,
+                    hsl(var(--lamp-hue), 100%, 45%) 100%);
+            box-shadow:
+                inset 0 -5px 20px rgba(0, 0, 0, 0.1),
+                inset 0 5px 15px rgba(255, 255, 255, 0.3),
+                0 0 40px var(--lamp-color),
+                0 0 80px rgba(var(--lamp-color), 0.3);
+        }
+
+        .lamp-shade.on::after {
+            opacity: 0.9;
+        }
+
+
+        /* --- Global Light Overlay --- */
+        .darkness-overlay {
+            position: absolute;
+            inset: 0;
+            background-color: #000;
+            opacity: var(--room-darkness);
+            pointer-events: none;
+            z-index: 40;
+            /* Moved behind the light glow for "add" effect */
+            transition: opacity 0.3s, background-color 0.3s;
+        }
+
+        /* Light Cast Overlays (Glows on walls/floor) */
+
+        /* Lamp Cast - Spotlight Beam Effect */
+        .lamp-glow {
+            position: absolute;
+            top: 36%;
+            /* Starts at lamp shade height */
+            left: 24%;
+            width: 550px;
+            height: 580px;
+            /* Extended to reach floor */
+            /* Straight vertical spotlight cone */
+            background: radial-gradient(ellipse 100% 100% at 50% 0%, var(--lamp-color) 0%, transparent 70%);
+            clip-path: polygon(46% 0%, 54% 0%, 100% 100%, 0% 100%);
+            opacity: 0;
+            mix-blend-mode: screen;
+            z-index: 50;
+            pointer-events: none;
+            transition: opacity 0.3s;
+            filter: blur(25px);
+            transform-origin: 50% 0%;
+            transform: translateX(-50%);
+        }
+
+        /* Additional spill on the floor for realism */
+        .lamp-floor-spill {
+            position: absolute;
+            bottom: 30px;
+            left: 25%;
+            width: 450px;
+            height: 180px;
+            background: radial-gradient(ellipse at center, var(--lamp-color) 0%, transparent 65%);
+            opacity: 0;
+            mix-blend-mode: screen;
+            z-index: 50;
+            pointer-events: none;
+            transition: opacity 0.3s;
+            filter: blur(20px);
+            transform: translateX(-50%);
+        }
+
+        /* Diffused ambient glow around lamp shade */
+        .lamp-ambient-spill {
+            position: absolute;
+            top: 28%;
+            left: 23%;
+            width: 350px;
+            height: 220px;
+            background: radial-gradient(ellipse 100% 80% at 50% 60%, var(--lamp-color) 0%, transparent 65%);
+            opacity: 0;
+            mix-blend-mode: screen;
+            z-index: 49;
+            pointer-events: none;
+            transition: opacity 0.3s;
+            filter: blur(40px);
+            transform: translateX(-50%);
+        }
+
+        /* Tube Cast - hits upper ceiling/curtain */
+        .tube-glow {
+            position: absolute;
+            top: -50px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80%;
+            height: 500px;
+            background: radial-gradient(ellipse at top, var(--tube-color) 0%, transparent 70%);
+            opacity: 0;
+            mix-blend-mode: screen;
+            /* improved visibility on dark */
+            z-index: 50;
+            pointer-events: none;
+            transition: opacity 0.3s;
+        }
+
+        /* --- Controls (Draggable) --- */
+        .controls {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(30, 30, 30, 0.95);
+            padding: 15px 50px 20px;
+            border-radius: 16px;
+            display: flex;
+            gap: 60px;
+            z-index: 100;
+            border: 1px solid #444;
+            color: #fff;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+            cursor: move;
+            user-select: none;
+        }
+
+        /* Drag handle indicator */
+        .controls::before {
+            content: '';
+            position: absolute;
+            top: 8px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 40px;
+            height: 4px;
+            background: #666;
+            border-radius: 2px;
+        }
+
+        .controls:active {
+            cursor: grabbing;
+            box-shadow: 0 15px 50px rgba(0, 0, 0, 0.6);
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .control-title {
+            font-size: 14px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            color: #aaa;
+            margin-bottom: 5px;
+        }
+
+        /* Custom Checkbox */
+        .power-switch {
+            position: relative;
+            display: inline-block;
+            width: 44px;
+            height: 24px;
+        }
+
+        .power-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .switch-slider {
+            position: absolute;
+            cursor: pointer;
+            inset: 0;
+            background-color: #555;
+            transition: .3s;
+            border-radius: 24px;
+        }
+
+        .switch-slider:before {
+            position: absolute;
+            content: "";
+            height: 18px;
+            width: 18px;
+            left: 3px;
+            bottom: 3px;
+            background-color: white;
+            transition: .3s;
+            border-radius: 50%;
+        }
+
+        input:checked+.switch-slider {
+            background-color: #4caf50;
+        }
+
+        input:checked+.switch-slider:before {
+            transform: translateX(20px);
+        }
+
+
+        input[type="range"] {
+            width: 140px;
+            height: 5px;
+            background: #555;
+            border-radius: 3px;
+            -webkit-appearance: none;
+            appearance: none;
+            /* Standard property */
+            outline: none;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 18px;
+            height: 18px;
+            background: #fff;
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+        }
+
+        /* Toggle Button */
+        .toggle-btn {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 40px;
+            height: 40px;
+            background: rgba(30, 30, 30, 0.95);
+            color: #fff;
+            border: 1px solid #444;
+            border-radius: 50%;
+            cursor: pointer;
+            z-index: 200;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
+            transition: all 0.2s ease;
+        }
+
+        .toggle-btn:hover {
+            background: #444;
+            transform: translateX(-50%) scale(1.1);
+        }
+
+        .controls {
+            transition: opacity 0.3s ease, visibility 0.3s;
+        }
+
+        .controls.hidden {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="scene">
+        <!-- Room Structure -->
+        <div class="layer-room"></div>
+
+        <!-- Tubelight Background Glow (Behind rod) -->
+        <div class="tube-glow" id="tube-glow"></div>
+
+        <div class="rod"></div>
+        <div class="curtains"></div> <!-- Back Wall feature -->
+        <div class="floor"></div>
+
+        <!-- Furniture & Devices -->
+        <div class="sofa-container">
+            <!-- Main sofa frame -->
+            <div class="sofa-frame">
+                <div class="armrest armrest-left"></div>
+                <div class="sofa-body">
+                    <div class="sofa-backrest"></div>
+                    <div class="sofa-light-overlay" id="sofa-light"></div>
+                </div>
+                <div class="armrest armrest-right"></div>
+            </div>
+            <!-- Sofa legs -->
+            <div class="sofa-legs">
+                <div class="sofa-leg"></div>
+                <div class="sofa-leg"></div>
+                <div class="sofa-leg"></div>
+                <div class="sofa-leg"></div>
+            </div>
+        </div>
+
+        <div class="lamp-container">
+            <div class="lamp-shade" id="lamp-shade"></div>
+            <div class="lamp-pole"></div>
+            <!-- Tripod base -->
+            <div class="lamp-tripod">
+                <div class="tripod-hub"></div>
+                <div class="tripod-leg tripod-leg-left"></div>
+                <div class="tripod-leg tripod-leg-right"></div>
+            </div>
+        </div>
+
+        <div class="tubelight-container">
+            <div class="tubelight-fixture"></div>
+            <div class="tubelight" id="tube-body"></div>
+        </div>
+
+        <!-- Lighting Effects Overlay -->
+        <div class="lamp-glow" id="lamp-glow"></div>
+        <div class="lamp-floor-spill" id="lamp-floor-spill"></div>
+        <div class="lamp-ambient-spill" id="lamp-ambient-spill"></div>
+        <div class="darkness-overlay"></div>
+
+    </div>
+
+    <!-- Interface -->
+    <div class="controls">
+        <div class="control-group">
+            <div class="control-title">Floor Lamp</div>
+            <label class="power-switch">
+                <input type="checkbox" id="lamp-toggle">
+                <span class="switch-slider"></span>
+            </label>
+            <input type="range" id="lamp-bright" min="0" max="100" value="75" title="Brightness">
+            <input type="range" id="lamp-hue" min="0" max="360" value="120" title="Color">
+        </div>
+
+        <div class="control-group">
+            <div class="control-title">Tubelight</div>
+            <label class="power-switch">
+                <input type="checkbox" id="tube-toggle">
+                <span class="switch-slider"></span>
+            </label>
+            <input type="range" id="tube-bright" min="0" max="100" value="75" title="Brightness">
+            <input type="range" id="tube-hue" min="180" max="240" value="200" title="Color">
+        </div>
+    </div>
+
+    <!-- Toggle Button -->
+    <button id="toggle-btn" class="toggle-btn" title="Toggle Controls">⚙️</button>
+
+    <script>
+        const root = document.documentElement;
+        // Initialize state to match app defaults (both ON)
+        const state = {
+            lamp: { on: true, b: 75 },  // Match smart-lamp.tsx defaults
+            tube: { on: true, b: 75 }   // Match tubelight.tsx defaults
+        };
+
+        // Set initial UI state
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('lamp-toggle').checked = state.lamp.on;
+            document.getElementById('tube-toggle').checked = state.tube.on;
+            render();
+        });
+
+        // --- Visual Updates ---
+        function render() {
+            // 1. Lamp
+            const lBright = state.lamp.on ? (state.lamp.b / 100) : 0;
+            root.style.setProperty('--lamp-brightness', lBright);
+            const lampShade = document.getElementById('lamp-shade');
+            const lampGlow = document.getElementById('lamp-glow');
+            const lampSpill = document.getElementById('lamp-floor-spill');
+            const lampAmbient = document.getElementById('lamp-ambient-spill');
+
+            if (state.lamp.on) {
+                lampShade.classList.add('on');
+                lampGlow.style.opacity = lBright * 0.9; // Strong visible beam
+                lampSpill.style.opacity = lBright * 0.7; // Floor reflection
+                lampAmbient.style.opacity = lBright * 0.5; // Diffused ambient glow
+                // Light hitting sofa
+                const sofaLight = document.getElementById('sofa-light');
+                if (sofaLight) sofaLight.style.opacity = lBright * 0.3;
+            } else {
+                lampShade.classList.remove('on');
+                lampGlow.style.opacity = 0;
+                lampSpill.style.opacity = 0;
+                lampAmbient.style.opacity = 0;
+                const sofaLight = document.getElementById('sofa-light');
+                if (sofaLight) sofaLight.style.opacity = 0;
+            }
+
+            // 2. Tube
+            const tBright = state.tube.on ? (state.tube.b / 100) : 0;
+            root.style.setProperty('--tube-brightness', tBright);
+            const tubeBody = document.getElementById('tube-body');
+            const tubeGlow = document.getElementById('tube-glow');
+
+            if (state.tube.on) {
+                tubeBody.classList.add('on');
+                tubeGlow.style.opacity = tBright;
+            } else {
+                tubeBody.classList.remove('on');
+                tubeGlow.style.opacity = 0;
+            }
+
+            // 3. Ambience
+            // Lamp strictly lights up the beam area only.
+            // Tubelight illuminates the whole room.
+            // Base darkness is 0.65 (dimly visible) when all lights off
+            const totalLight = (tBright * 0.8);
+            const darkness = Math.max(0.05, 0.65 - (totalLight * 0.60));
+            root.style.setProperty('--room-darkness', darkness);
+        }
+
+        // Flag to prevent circular updates from MQTT
+        let isUpdatingFromMQTT = false;
+
+        // Throttle status publishing to prevent flooding
+        let publishTimer = null;
+        let lastPublishTime = 0;
+        const PUBLISH_THROTTLE = 200; // Only publish every 200ms
+
+        function throttledPublishStatus() {
+            const now = Date.now();
+            const timeSinceLastPublish = now - lastPublishTime;
+
+            if (timeSinceLastPublish >= PUBLISH_THROTTLE) {
+                // Enough time has passed, publish immediately
+                publishStatus();
+                lastPublishTime = now;
+            } else {
+                // Too soon, schedule for later
+                if (publishTimer) clearTimeout(publishTimer);
+                publishTimer = setTimeout(() => {
+                    publishStatus();
+                    lastPublishTime = Date.now();
+                }, PUBLISH_THROTTLE - timeSinceLastPublish);
+            }
+        }
+
+        // --- Inputs ---
+
+        // Lamp
+        document.getElementById('lamp-toggle').addEventListener('change', (e) => {
+            if (!isUpdatingFromMQTT) {
+                state.lamp.on = e.target.checked;
+                render();
+                publishStatus(); // INSTANT - No throttling for power
+            }
+        });
+        document.getElementById('lamp-bright').addEventListener('input', (e) => {
+            if (!isUpdatingFromMQTT) {
+                state.lamp.b = parseInt(e.target.value);
+                render();
+                throttledPublishStatus(); // Throttled
+            }
+        });
+        document.getElementById('lamp-hue').addEventListener('input', (e) => {
+            if (!isUpdatingFromMQTT) {
+                root.style.setProperty('--lamp-hue', e.target.value);
+                render();
+                throttledPublishStatus(); // Throttled
+            }
+        });
+
+        // Tube
+        document.getElementById('tube-toggle').addEventListener('change', (e) => {
+            if (!isUpdatingFromMQTT) {
+                state.tube.on = e.target.checked;
+                render();
+                publishStatus(); // INSTANT - No throttling for power
+            }
+        });
+        document.getElementById('tube-bright').addEventListener('input', (e) => {
+            if (!isUpdatingFromMQTT) {
+                state.tube.b = parseInt(e.target.value);
+                render();
+                throttledPublishStatus(); // Throttled
+            }
+        });
+        document.getElementById('tube-hue').addEventListener('input', (e) => {
+            if (!isUpdatingFromMQTT) {
+                root.style.setProperty('--tube-hue', e.target.value);
+                render();
+                throttledPublishStatus(); // Throttled
+            }
+        });
+
+        // --- MQTT Integration ---
+        const MQTT_CONFIG = {
+            broker: 'wss://9ad06ab11028441ca6febe49191c507b.s1.eu.hivemq.cloud:8884/mqtt',
+            username: 'aditya-admin',
+            password: 'Adityaoutr24',
+            clientId: 'html-client-' + Math.random().toString(16).substr(2, 8),
+        };
+
+        const MQTT_TOPICS = {
+            LAMP_CONTROL: 'smarthome/lamp/control',
+            TUBE_CONTROL: 'smarthome/tube/control',
+            STATUS_LAMP: 'smarthome/status/lamp',
+            STATUS_TUBE: 'smarthome/status/tube',
+        };
+
+        let mqttClient = null;
+        let isConnected = false;
+
+        // Connect to MQTT broker
+        function connectMQTT() {
+            try {
+                console.log('🔌 Connecting to HiveMQ MQTT broker...');
+
+                mqttClient = mqtt.connect(MQTT_CONFIG.broker, {
+                    username: MQTT_CONFIG.username,
+                    password: MQTT_CONFIG.password,
+                    clientId: MQTT_CONFIG.clientId,
+                    clean: true,
+                    reconnectPeriod: 5000,
+                    connectTimeout: 30000,
+                });
+
+                mqttClient.on('connect', () => {
+                    console.log('✅ Connected to HiveMQ MQTT broker');
+                    isConnected = true;
+
+                    // CRITICAL: Clear old retained messages first
+                    console.log('🧹 Clearing old retained messages...');
+                    mqttClient.publish(MQTT_TOPICS.STATUS_LAMP, '', { retain: true, qos: 1 });
+                    mqttClient.publish(MQTT_TOPICS.STATUS_TUBE, '', { retain: true, qos: 1 });
+
+                    // Wait 500ms for messages to clear, then subscribe
+                    setTimeout(() => {
+                        // Subscribe to control topics
+                        mqttClient.subscribe([MQTT_TOPICS.LAMP_CONTROL, MQTT_TOPICS.TUBE_CONTROL], (err) => {
+                            if (err) {
+                                console.error('❌ Subscription error:', err);
+                            } else {
+                                console.log('✅ Subscribed to control topics');
+                                // Publish initial status after clearing old ones
+                                console.log('📤 Publishing fresh initial status');
+                                publishStatus();
+                            }
+                        });
+                    }, 500);
+                });
+
+                mqttClient.on('message', (topic, message) => {
+                    try {
+                        const data = JSON.parse(message.toString());
+                        console.log('📨 Received:', topic, data);
+
+                        if (topic === MQTT_TOPICS.LAMP_CONTROL) {
+                            handleLampControl(data);
+                        } else if (topic === MQTT_TOPICS.TUBE_CONTROL) {
+                            handleTubeControl(data);
+                        }
+                    } catch (error) {
+                        console.error('Error parsing message:', error);
+                    }
+                });
+
+                mqttClient.on('error', (error) => {
+                    console.error('❌ MQTT error:', error);
+                    isConnected = false;
+                });
+
+                mqttClient.on('offline', () => {
+                    console.log('⚠️ MQTT client offline');
+                    isConnected = false;
+                });
+
+                mqttClient.on('reconnect', () => {
+                    console.log('🔄 Reconnecting to MQTT...');
+                });
+
+            } catch (error) {
+                console.error('Error initializing MQTT:', error);
+            }
+        }
+
+        // Handle lamp control messages from React Native
+        function handleLampControl(data) {
+            console.log('📥 handleLampControl received:', data);
+
+            // Prevent circular updates
+            isUpdatingFromMQTT = true;
+            let updated = false;
+
+            if (data.state !== undefined) {
+                const newState = data.state === 'on';
+                if (state.lamp.on !== newState) {
+                    console.log(`🔄 Lamp state: ${state.lamp.on} → ${newState}`);
+                    state.lamp.on = newState;
+                    document.getElementById('lamp-toggle').checked = newState;
+                    updated = true;
+                }
+            }
+
+            if (data.brightness !== undefined) {
+                const newBrightness = Math.round(data.brightness);
+                if (state.lamp.b !== newBrightness) {
+                    console.log(`🔆 Lamp brightness: ${state.lamp.b} → ${newBrightness}`);
+                    state.lamp.b = newBrightness;
+                    document.getElementById('lamp-bright').value = newBrightness;
+                    updated = true;
+                }
+            }
+
+            if (data.hue !== undefined) {
+                const currentHue = parseInt(document.getElementById('lamp-hue').value);
+                const newHue = Math.round(data.hue);
+                if (currentHue !== newHue) {
+                    console.log(`🎨 Lamp hue: ${currentHue} → ${newHue}`);
+                    root.style.setProperty('--lamp-hue', newHue);
+                    document.getElementById('lamp-hue').value = newHue;
+                    updated = true;
+                }
+            }
+
+            if (updated) {
+                render();
+                console.log('✅ Lamp render complete');
+                // Don't publish back - this would create a loop
+            }
+
+            isUpdatingFromMQTT = false;
+        }
+
+        // Handle tube control messages from React Native
+        function handleTubeControl(data) {
+            console.log('📥 handleTubeControl received:', data);
+
+            // Prevent circular updates
+            isUpdatingFromMQTT = true;
+            let updated = false;
+
+            if (data.state !== undefined) {
+                const newState = data.state === 'on';
+                if (state.tube.on !== newState) {
+                    console.log(`🔄 Tube state: ${state.tube.on} → ${newState}`);
+                    state.tube.on = newState;
+                    document.getElementById('tube-toggle').checked = newState;
+                    updated = true;
+                }
+            }
+
+            if (data.brightness !== undefined) {
+                const newBrightness = Math.round(data.brightness);
+                if (state.tube.b !== newBrightness) {
+                    console.log(`🔆 Tube brightness: ${state.tube.b} → ${newBrightness}`);
+                    state.tube.b = newBrightness;
+                    document.getElementById('tube-bright').value = newBrightness;
+                    updated = true;
+                }
+            }
+
+            if (data.hue !== undefined) {
+                const currentHue = parseInt(document.getElementById('tube-hue').value);
+                const newHue = Math.round(data.hue);
+                if (currentHue !== newHue) {
+                    console.log(`🎨 Tube hue: ${currentHue} → ${newHue}`);
+                    root.style.setProperty('--tube-hue', newHue);
+                    document.getElementById('tube-hue').value = newHue;
+                    updated = true;
+                }
+            }
+
+            if (updated) {
+                render();
+                console.log('✅ Tube render complete');
+                // Don't publish back - this would create a loop
+            }
+
+            isUpdatingFromMQTT = false;
+        }
+
+        // Publish current status to React Native
+        function publishStatus() {
+            if (!mqttClient || !isConnected) return;
+
+            const lampStatus = {
+                state: state.lamp.on ? 'on' : 'off',
+                brightness: state.lamp.b,
+                hue: parseInt(document.getElementById('lamp-hue').value),
+                timestamp: Date.now()
+            };
+
+            const tubeStatus = {
+                state: state.tube.on ? 'on' : 'off',
+                brightness: state.tube.b,
+                hue: parseInt(document.getElementById('tube-hue').value),
+                timestamp: Date.now()
+            };
+
+            mqttClient.publish(MQTT_TOPICS.STATUS_LAMP, JSON.stringify(lampStatus), { qos: 1, retain: true });
+            mqttClient.publish(MQTT_TOPICS.STATUS_TUBE, JSON.stringify(tubeStatus), { qos: 1, retain: true });
+        }
+
+        // Init
+        render();
+        connectMQTT();
+
+
+        // --- Draggable Control Panel ---
+        const controls = document.querySelector('.controls');
+        let isDragging = false;
+        let dragOffsetX = 0;
+        let dragOffsetY = 0;
+
+        controls.addEventListener('mousedown', (e) => {
+            // Don't drag if clicking on inputs
+            if (e.target.tagName === 'INPUT' || e.target.tagName === 'LABEL') return;
+
+            isDragging = true;
+            const rect = controls.getBoundingClientRect();
+            dragOffsetX = e.clientX - rect.left;
+            dragOffsetY = e.clientY - rect.top;
+            controls.style.transform = 'none'; // Remove center transform
+        });
+
+        document.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+
+            const x = e.clientX - dragOffsetX;
+            const y = e.clientY - dragOffsetY;
+
+            // Keep within viewport bounds
+            const maxX = window.innerWidth - controls.offsetWidth;
+            const maxY = window.innerHeight - controls.offsetHeight;
+
+            controls.style.left = Math.max(0, Math.min(x, maxX)) + 'px';
+            controls.style.top = Math.max(0, Math.min(y, maxY)) + 'px';
+            controls.style.bottom = 'auto';
+        });
+
+        document.addEventListener('mouseup', () => {
+            isDragging = false;
+        });
+
+        // Touch support for mobile
+        controls.addEventListener('touchstart', (e) => {
+            if (e.target.tagName === 'INPUT' || e.target.tagName === 'LABEL') return;
+
+            isDragging = true;
+            const touch = e.touches[0];
+            const rect = controls.getBoundingClientRect();
+            dragOffsetX = touch.clientX - rect.left;
+            dragOffsetY = touch.clientY - rect.top;
+            controls.style.transform = 'none';
+        });
+
+        document.addEventListener('touchmove', (e) => {
+            if (!isDragging) return;
+
+            const touch = e.touches[0];
+            const x = touch.clientX - dragOffsetX;
+            const y = touch.clientY - dragOffsetY;
+
+            const maxX = window.innerWidth - controls.offsetWidth;
+            const maxY = window.innerHeight - controls.offsetHeight;
+
+            controls.style.left = Math.max(0, Math.min(x, maxX)) + 'px';
+            controls.style.top = Math.max(0, Math.min(y, maxY)) + 'px';
+            controls.style.bottom = 'auto';
+        });
+
+        document.addEventListener('touchend', () => {
+            isDragging = false;
+        });
+
+        // --- Toggle Logic ---
+        const toggleBtn = document.getElementById('toggle-btn');
+        // Initial state hidden by default
+        let isControlsVisible = false;
+        controls.classList.add('hidden');
+        toggleBtn.innerHTML = '▲';
+
+        toggleBtn.addEventListener('click', () => {
+            isControlsVisible = !isControlsVisible;
+            if (isControlsVisible) {
+                controls.classList.remove('hidden');
+                toggleBtn.innerHTML = '▼';
+            } else {
+                controls.classList.add('hidden');
+                toggleBtn.innerHTML = '▲';
+            }
+        });
+
+    </script>
+</body>
+
+</html>
